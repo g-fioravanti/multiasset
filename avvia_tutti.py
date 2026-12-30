@@ -10,8 +10,6 @@ import gestione_uscite as gu
 import bot_pullback
 import bot_breakout
 
-# --- AGGIUNGI QUI I PROSSIMI BOT (es. import bot_breakout) ---
-
 async def main():
     mc.inizializza_csv()
     mc.carica_stato_json()
@@ -28,7 +26,7 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, '0.0.0.0', int(os.environ.get("PORT", 10000))).start()
 
-    print("🚀 Avvio Multi-Strategy Desk...")
+    print("🚀 Avvio Multi-Strategy Desk (Pullback + Breakout 1H)...")
     ultimo_scan, ultimo_sync = 0, 0
     try:
         await exchange.load_markets()
@@ -36,15 +34,15 @@ async def main():
             in_pausa = await gu.esegui_comandi_dashboard(exchange)
 
             now_ts = datetime.now(timezone.utc).timestamp()
-            # 1. Prima cerca nuovi segnali (così può rinforzare lo SL prima che scatti)
+            # 1. Cerca nuovi segnali su entrambi i bot in parallelo
             if not in_pausa and (now_ts - ultimo_scan >= 60):
                 ultimo_scan = now_ts
                 await asyncio.gather(
                     bot_pullback.esegui_ciclo(exchange),
-                    # Aggiungi qui i prossimi bot: es. bot_breakout.esegui_ciclo(exchange),
+                    bot_breakout.esegui_ciclo(exchange),
                 )
 
-            # 2. Poi gestisce trailing stop e chiusure
+            # 2. Gestisce trailing stop e chiusure
             await gu.gestisci_trailing_stop(exchange)
             await gu.riduci_sl_su_rottura_barra_15m(exchange)
 
