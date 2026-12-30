@@ -1,0 +1,4 @@
+ccxt
+pandas
+aiohttp
+python-dotenv
