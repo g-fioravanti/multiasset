@@ -33,16 +33,19 @@ async def main():
         await exchange.load_markets()
         while True:
             in_pausa = await gu.esegui_comandi_dashboard(exchange)
-            await gu.gestisci_trailing_stop(exchange)
-            await gu.riduci_sl_su_rottura_barra_15m(exchange)
 
             now_ts = datetime.now(timezone.utc).timestamp()
+            # 1. Prima cerca nuovi segnali (così può rinforzare lo SL prima che scatti)
             if not in_pausa and (now_ts - ultimo_scan >= 60):
                 ultimo_scan = now_ts
                 await asyncio.gather(
                     bot_pullback.esegui_ciclo(exchange),
                     # Aggiungi qui i prossimi bot: es. bot_breakout.esegui_ciclo(exchange),
                 )
+
+            # 2. Poi gestisce trailing stop e chiusure
+            await gu.gestisci_trailing_stop(exchange)
+            await gu.riduci_sl_su_rottura_barra_15m(exchange)
 
             if mc.GOOGLE_SCRIPT_URL and (now_ts - ultimo_sync >= 15):
                 ultimo_sync = now_ts
