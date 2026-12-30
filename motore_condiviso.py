@@ -91,8 +91,6 @@ def mercato_sottostante_aperto(symbol):
     return True
 
 def verifica_limiti_portafoglio(symbol, direzione, serie_ritorni_candidato=None):
-    if any(op['symbol'] == symbol for op in operazioni_attive):
-        return False, f"Posizione già aperta su {symbol}"
     if len(operazioni_attive) >= MAX_POSIZIONI_TOTALI:
         return False, f"Limite globale posizioni raggiunto ({MAX_POSIZIONI_TOTALI})"
     cat_cand, dir_eff_cand = ottieni_categoria_e_direzione_effettiva(symbol, direzione)
@@ -122,6 +120,7 @@ def verifica_limiti_portafoglio(symbol, direzione, serie_ritorni_candidato=None)
                 if (corr * segno_cand * segno_op) > CORRELAZIONE_MAX:
                     return False, f"Correlazione alta con {op['symbol']}"
     return True, "OK"
+
 async def invia_google_sheets(tipo, dati):
     if not GOOGLE_SCRIPT_URL:
         return
@@ -202,7 +201,6 @@ def salva_esito_csv(op, prezzo_uscita, quota_pct, esito, variazione_pct):
         'uscita': round(prezzo_uscita, 5), 'esito': esito,
         'pnl_pct': round(variazione_pct, 2), 'equity': round(statistiche['pnl_totale_pct'], 2)
     }))
-
 async def invia_telegram(messaggio):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         return
@@ -222,6 +220,7 @@ async def invia_telegram(messaggio):
                     return
         except Exception:
             await asyncio.sleep(1.5)
+
 def formatta_posizioni_aperte(lista_ops):
     conteggi = {'CRYPTO': 0, 'INDICI_AZIONI': 0, 'COMMODITIES': 0}
     for p in lista_ops:
@@ -323,13 +322,35 @@ async def ottieni_mercati_piu_liquidi(exchange, limite=NUMERO_ASSET_TOP, vol_min
     return top_simboli
 
 async def registra_operazione_condivisa(exchange, strategia, tf, symbol, direzione, prezzo_book, stop_loss, atr, info_extra, ts, serie_ritorni=None):
+    chiave = (strategia, symbol, tf, ts, direzione)
+    if chiave in segnali_inviati:
+        return
+
+    # Controlla se c'è già una posizione aperta sullo stesso simbolo
+    op_esistente = next((o for o in operazioni_attive if o['symbol'] == symbol), None)
+    if op_esistente:
+        if op_esistente['direzione'] == direzione:
+            # Stessa direzione: evita lo stop loss aggiornando lo SL al nuovo livello di segnale
+            segnali_inviati.add(chiave)
+            vecchio_sl = op_esistente['stop_loss']
+            op_esistente['stop_loss'] = stop_loss
+            op_esistente['atr_ingresso'] = atr
+            await piazza_o_aggiorna_sl_exchange(exchange, op_esistente)
+            salva_stato_json()
+            await invia_telegram(
+                f"🔄 <b>[SL Rinforzato {strategia} {direzione}] {html.escape(str(symbol))}</b>\n"
+                f"Nuovo segnale nella stessa direzione ➡️ SL spostato da {vecchio_sl:.5f} a <b>{stop_loss:.5f}</b> (Stop evitato)"
+            )
+        else:
+            # Direzione opposta: ignora il nuovo segnale e lascia lavorare la posizione aperta
+            print(f"   ⏭️ [{strategia}] {symbol} ({direzione}) ignorato: già aperta posizione {op_esistente['direzione']}")
+        return
+
     consentito, motivo = verifica_limiti_portafoglio(symbol, direzione, serie_ritorni)
     if not consentito:
         print(f"   🛡️ [{strategia}] {symbol} ({direzione}) bloccato: {motivo}")
         return
-    chiave = (strategia, symbol, tf, ts, direzione)
-    if chiave in segnali_inviati:
-        return
+
     qty, min_amt = calcola_quantita_deribit(exchange, symbol, prezzo_book, SIZE_NOZIONALE_USDC)
     if MODALITA_REALE and qty <= 0:
         return
