@@ -742,7 +742,7 @@ async def analizza_pullback_15m(exchange, symbol, trend_1h):
     except Exception as e:
         print(f"Errore analisi 15m {symbol}: {e}")
 
-async def main():
+    async def main():
     inizializza_csv()
     carica_stato_json()
     exchange = ccxt.deribit({
@@ -756,6 +756,7 @@ async def main():
 
     print(f"🚀 Avvio Deribit Pullback Bot [Modalità: {'REALE' if MODALITA_REALE else 'SIMULAZIONE'} | R:R 1:{RAPPORTO_RR_TP1}]")
     ultimo_scan_candele = 0
+    ultimo_sync_web = 0
     try:
         from aiohttp import web
         async def ping(request):
@@ -784,16 +785,25 @@ async def main():
                         await analizza_pullback_15m(exchange, sym, trend)
                     await asyncio.sleep(0.25)
 
-            if GOOGLE_SCRIPT_URL and (int(now_ts) % 15 < 3):
+            if GOOGLE_SCRIPT_URL and (now_ts - ultimo_sync_web >= 15):
+                ultimo_sync_web = now_ts
+                mappa_px = {}
                 try:
                     risp_px = await exchange.public_get_get_book_summary_by_currency({'currency': VALUTA_REGOLAMENTO, 'kind': 'future'})
-                    mappa_px = {
-                        sym: float(item['mark_price'])
-                        for sym, m in exchange.markets.items()
-                        for item in risp_px.get('result', [])
-                        if item.get('instrument_name') == m.get('id') and item.get('mark_price')
-                    }
-                    await sincronizza_stato_web(mappa_px)
+                    for item in risp_px.get('result', []):
+                        inst = item.get('instrument_name')
+                        px = item.get('mark_price') or item.get('bid_price')
+                        if inst and px:
+                            for sym, m in exchange.markets.items():
+                                if m.get('id') == inst:
+                                    mappa_px[sym] = float(px)
+                                    break
+                except Exception as e_px:
+                    print(f"Errore lettura prezzi web: {e_px}")
+
+                await sincronizza_stato_web(mappa_px)
+
+                try:
                     async with aiohttp.ClientSession() as s_cmd:
                         async with s_cmd.get(f"{GOOGLE_SCRIPT_URL}?azione=LEGGI_COMANDI", timeout=6) as r_cmd:
                             if r_cmd.status == 200:
