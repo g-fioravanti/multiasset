@@ -613,3 +613,203 @@ async def esegui_comandi_dashboard(exchange):
         if stato_mod:
             salva_stato_json()
     return dati.get('pausa', False)
+async def registra_operazione(exchange, symbol, direzione, prezzo_book, stop_loss, atr, ema21, liv, rsi, spread_pct, ts, serie_ritorni):
+    consentito, motivo = verifica_limiti_portafoglio(symbol, direzione, serie_ritorni)
+    if not consentito:
+        print(f"   🛡️ {symbol} ({direzione}) bloccato: {motivo}")
+        return
+
+    chiave = (symbol, '15m', ts, direzione)
+    if chiave in segnali_inviati:
+        return
+
+    qty, min_amt = calcola_quantita_deribit(exchange, symbol, prezzo_book, SIZE_NOZIONALE_USDC)
+    if MODALITA_REALE and qty <= 0:
+        print(f"   ⚠️ {symbol} saltato: size {SIZE_NOZIONALE_USDC}$ inferiore al lotto minimo Deribit ({min_amt})")
+        return
+
+    segnali_inviati.add(chiave)
+    ingresso_effettivo = prezzo_book
+
+    if MODALITA_REALE:
+        try:
+            side = 'buy' if direzione == 'LONG' else 'sell'
+            ordine = await exchange.create_market_order(symbol, side, qty)
+            if ordine.get('average') and float(ordine['average']) > 0:
+                ingresso_effettivo = float(ordine['average'])
+            qty = float(ordine.get('filled') or qty)
+        except Exception as e:
+            print(f"   ❌ Ordine reale rifiutato su {symbol}: {e}")
+            await invia_telegram(f"❌ <b>Errore Ordine Reale {symbol}:</b> {html.escape(str(e))}")
+            return
+
+    rischio_prezzo = abs(ingresso_effettivo - stop_loss)
+    target_rr = rischio_prezzo * RAPPORTO_RR_TP1
+
+    if direzione == 'LONG':
+        tp_grezzo = ingresso_effettivo + target_rr
+        tp1_prezzo = min(max(tp_grezzo, ingresso_effettivo * (1 + TP1_MINIMO_PCT)), ingresso_effettivo * (1 + TP1_MASSIMO_PCT))
+    else:
+        tp_grezzo = ingresso_effettivo - target_rr
+        tp1_prezzo = max(min(tp_grezzo, ingresso_effettivo * (1 - TP1_MINIMO_PCT)), ingresso_effettivo * (1 - TP1_MASSIMO_PCT))
+
+    categoria, _ = ottieni_categoria_e_direzione_effettiva(symbol, direzione)
+    nuova_op = {
+        'data_apertura': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'symbol': symbol, 'tf': '15m', 'direzione': direzione,
+        'categoria': categoria, 'ingresso': ingresso_effettivo, 'stop_loss': stop_loss,
+        'tp1_prezzo': tp1_prezzo, 'tp1_raggiunto': False, 'quota_residua': 1.0,
+        'qty_residua': qty, 'min_amt': min_amt, 'sl_order_id': None,
+        'picco_prezzo': ingresso_effettivo, 'atr_ingresso': atr
+    }
+    await piazza_o_aggiorna_sl_exchange(exchange, nuova_op)
+    operazioni_attive.append(nuova_op)
+    salva_stato_json()
+
+    rischio_pct = (rischio_prezzo / ingresso_effettivo) * 100
+    tp1_pct = abs((tp1_prezzo - ingresso_effettivo) / ingresso_effettivo) * 100
+    icona = "🎯🟢" if direzione == 'LONG' else "🎯🔴"
+    tag_modo = "REALE" if MODALITA_REALE else "SIM"
+    await invia_telegram(
+        f"{icona} <b>[{tag_modo} {direzione}] {html.escape(str(symbol))}</b> [{categoria}]\n"
+        f"📦 <b>Size:</b> {qty} (~{qty*ingresso_effettivo:.1f} USDC) | {liv} | RSI: {rsi:.1f}\n"
+        f"⚡ <b>Ingresso:</b> {ingresso_effettivo:.5f} | 🛑 <b>SL:</b> {stop_loss:.5f} (-{rischio_pct:.2f}%)\n"
+        f"💰 <b>TP1 (50% - R:R 1:1.5):</b> {tp1_prezzo:.5f} (+{tp1_pct:.2f}%) ➡️ Trail {TRAIL_ATR_BASE}x→{TRAIL_ATR_STRETTO}x"
+        f"{formatta_posizioni_aperte(operazioni_attive)}"
+    )
+
+async def controlla_book_e_spread(exchange, symbol):
+    ob = await exchange.fetch_order_book(symbol, limit=5)
+    best_bid = ob['bids'][0][0] if ob['bids'] else None
+    best_ask = ob['asks'][0][0] if ob['asks'] else None
+    if not best_bid or not best_ask or best_bid <= 0:
+        return None, None, None
+    spread_pct = ((best_ask - best_bid) / best_bid) * 100
+    if spread_pct > SPREAD_MASSIMO_PCT:
+        return None, None, None
+    return best_bid, best_ask, spread_pct
+async def analizza_pullback_15m(exchange, symbol, trend_1h):
+    try:
+        ohlcv = await exchange.fetch_ohlcv(symbol, timeframe='15m', limit=120)
+        if len(ohlcv) < 55:
+            return
+        df = calcola_indicatori_pullback(pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume']))
+        serie_ret = df.iloc[:-1].set_index('timestamp')['close'].pct_change().tail(FINESTRA_CORRELAZIONE)
+        cache_ritorni_15m[symbol] = serie_ret
+
+        if any(op['symbol'] == symbol for op in operazioni_attive):
+            return
+
+        curr, prev = df.iloc[-2], df.iloc[-3]
+        atr, ema21 = curr['ATR_14'], curr['EMA_21']
+        vwap_valido = curr['hour_utc'] >= 2
+
+        if trend_1h == 'BULLISH':
+            tocco_ema = prev['low'] <= prev['EMA_21'] or curr['low'] <= ema21
+            tocco_vwap = vwap_valido and (prev['low'] <= prev['VWAP'] or curr['low'] <= curr['VWAP'])
+            if (tocco_ema or tocco_vwap) and (curr['close'] > curr['open']) and (curr['close'] > prev['high']) and (curr['RSI'] > RSI_SOGLIA_LONG) and (curr['RSI'] > prev['RSI']):
+                consentito, _ = verifica_limiti_portafoglio(symbol, 'LONG', serie_ret)
+                if not consentito:
+                    return
+                best_bid, best_ask, spread_pct = await controlla_book_e_spread(exchange, symbol)
+                if not best_ask:
+                    return
+                min_swing = min(curr['low'], prev['low'])
+                sl_grezzo = min_swing - (atr * MOLTIPLICATORE_ATR_SL)
+                sl_min = best_ask * (1 - SL_MASSIMO_PCT)
+                sl_max = best_ask * (1 - SL_MINIMO_PCT)
+                stop_loss = min(max(sl_grezzo, sl_min), sl_max)
+                liv = "EMA21+VWAP" if (tocco_ema and tocco_vwap) else ("VWAP" if tocco_vwap else "EMA21")
+                await registra_operazione(exchange, symbol, 'LONG', best_ask, stop_loss, atr, ema21, liv, curr['RSI'], spread_pct, curr['timestamp'], serie_ret)
+
+        elif trend_1h == 'BEARISH':
+            tocco_ema = prev['high'] >= prev['EMA_21'] or curr['high'] >= ema21
+            tocco_vwap = vwap_valido and (prev['high'] >= prev['VWAP'] or curr['high'] >= curr['VWAP'])
+            if (tocco_ema or tocco_vwap) and (curr['close'] < curr['open']) and (curr['close'] < prev['low']) and (curr['RSI'] < RSI_SOGLIA_SHORT) and (curr['RSI'] < prev['RSI']):
+                consentito, _ = verifica_limiti_portafoglio(symbol, 'SHORT', serie_ret)
+                if not consentito:
+                    return
+                best_bid, best_ask, spread_pct = await controlla_book_e_spread(exchange, symbol)
+                if not best_bid:
+                    return
+                max_swing = max(curr['high'], prev['high'])
+                sl_grezzo = max_swing + (atr * MOLTIPLICATORE_ATR_SL)
+                sl_max = best_bid * (1 + SL_MASSIMO_PCT)
+                sl_min = best_bid * (1 + SL_MINIMO_PCT)
+                stop_loss = max(min(sl_grezzo, sl_max), sl_min)
+                liv = "EMA21+VWAP" if (tocco_ema and tocco_vwap) else ("VWAP" if tocco_vwap else "EMA21")
+                await registra_operazione(exchange, symbol, 'SHORT', best_bid, stop_loss, atr, ema21, liv, curr['RSI'], spread_pct, curr['timestamp'], serie_ret)
+    except Exception as e:
+        print(f"Errore analisi 15m {symbol}: {e}")
+
+async def main():
+    inizializza_csv()
+    carica_stato_json()
+    exchange = ccxt.deribit({
+        'apiKey': DERIBIT_ID,
+        'secret': DERIBIT_SECRET,
+        'enableRateLimit': True,
+        'options': {'defaultType': 'swap'}
+    })
+    if USA_TESTNET:
+        exchange.set_sandbox_mode(True)
+
+    print(f"🚀 Avvio Deribit Pullback Bot [Modalità: {'REALE' if MODALITA_REALE else 'SIMULAZIONE'} | R:R 1:{RAPPORTO_RR_TP1}]")
+    ultimo_scan_candele = 0
+    try:
+        from aiohttp import web
+        async def ping(request):
+            return web.Response(text="Bot attivo!")
+        app_web = web.Application()
+        app_web.router.add_get('/', ping)
+        runner = web.AppRunner(app_web)
+        await runner.setup()
+        await web.TCPSite(runner, '0.0.0.0', int(os.environ.get("PORT", 10000))).start()
+
+        await exchange.load_markets()
+        while True:
+            in_pausa = await esegui_comandi_dashboard(exchange)
+            await gestisci_trailing_stop(exchange)
+            await riduci_sl_su_rottura_barra_15m(exchange)
+
+            now_ts = datetime.now(timezone.utc).timestamp()
+            if not in_pausa and (now_ts - ultimo_scan_candele >= 60):
+                ultimo_scan_candele = now_ts
+                mercati = await ottieni_mercati_piu_liquidi(exchange, NUMERO_ASSET_TOP, VOLUME_MINIMO_USD)
+                for sym in mercati:
+                    if not mercato_sottostante_aperto(sym):
+                        continue
+                    trend = await verifica_trend_1h(exchange, sym)
+                    if trend:
+                        await analizza_pullback_15m(exchange, sym, trend)
+                    await asyncio.sleep(0.25)
+
+            if GOOGLE_SCRIPT_URL and (int(now_ts) % 15 < 3):
+                try:
+                    risp_px = await exchange.public_get_get_book_summary_by_currency({'currency': VALUTA_REGOLAMENTO, 'kind': 'future'})
+                    mappa_px = {
+                        sym: float(item['mark_price'])
+                        for sym, m in exchange.markets.items()
+                        for item in risp_px.get('result', [])
+                        if item.get('instrument_name') == m.get('id') and item.get('mark_price')
+                    }
+                    await sincronizza_stato_web(mappa_px)
+                    async with aiohttp.ClientSession() as s_cmd:
+                        async with s_cmd.get(f"{GOOGLE_SCRIPT_URL}?azione=LEGGI_COMANDI", timeout=6) as r_cmd:
+                            if r_cmd.status == 200:
+                                comandi_web = await r_cmd.json(content_type=None)
+                                if comandi_web:
+                                    dati_f = {'pausa': in_pausa, 'coda': comandi_web}
+                                    with open(FILE_COMANDI, 'w', encoding='utf-8') as fc:
+                                        json.dump(dati_f, fc)
+                except Exception:
+                    pass
+
+            await asyncio.sleep(3)
+    except KeyboardInterrupt:
+        print("Arresto manuale del bot.")
+    finally:
+        await exchange.close()
+
+if __name__ == "__main__":
+    asyncio.run(main())
