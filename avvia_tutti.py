@@ -8,6 +8,7 @@ import ccxt.async_support as ccxt
 import motore_condiviso as mc
 import gestione_uscite as gu
 import bot_pullback
+import bot_breakout
 
 # --- AGGIUNGI QUI I PROSSIMI BOT (es. import bot_breakout) ---
 
