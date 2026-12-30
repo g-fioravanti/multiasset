@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deribit Multi-Strategy Desk</title>
+  <script>
+    const API_URL = "https://google.com";
+  </script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px; gap: 10px; }
+    h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .badge-live { background: rgba(14, 203, 129, 0.15); color: var(--green); border: 1px solid var(--green); padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; }
+    .auth-box { display: flex; gap: 8px; align-items: center; }
+    input { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 6px; font-size: 0.85rem; }
+    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; margin-bottom: 6px; text-transform: uppercase; }
+    .kpi-val { font-size: 1.5rem; font-weight: 700; }
+    .pos { color: var(--green); } .neg { color: var(--red); }
+    .section-title { font-size: 1rem; font-weight: 600; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th { text-align: left; color: var(--muted); font-weight: 600; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 8px; border-bottom: 1px solid rgba(35, 42, 59, 0.5); }
+    .tag { padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }
+    .tag-long { background: rgba(14, 203, 129, 0.15); color: var(--green); }
+    .tag-short { background: rgba(246, 70, 93, 0.15); color: var(--red); }
+    button { border: none; padding: 6px 10px; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .btn-be { background: rgba(240, 185, 11, 0.15); color: var(--yellow); border: 1px solid var(--yellow); }
+    .btn-close { background: rgba(246, 70, 93, 0.15); color: var(--red); border: 1px solid var(--red); margin-left: 4px; }
+    .layout-2col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 20px; }
+    @media (max-width: 900px) { .layout-2col { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📊 Deribit Multi-Strategy Desk <span class="badge-live">● LIVE</span></h1>
+    <div class="auth-box">
+      <input type="password" id="pwdComandi" placeholder="Password comandi">
+      <span id="lastUpdate" style="color: var(--muted); font-size: 0.8rem;">In attesa dati...</span>
+    </div>
+  </header>
+  <div class="grid-kpi">
+    <div class="card"><div class="kpi-label">Slot Attivi</div><div class="kpi-val" id="kpiSlot">0 / 8</div></div>
+    <div class="card"><div class="kpi-label">PnL Realizzato</div><div class="kpi-val" id="kpiRealizzato">0.00%</div></div>
+    <div class="card"><div class="kpi-label">PnL Flottante</div><div class="kpi-val" id="kpiFlottante">0.00%</div></div>
+    <div class="card"><div class="kpi-label">Win Rate</div><div class="kpi-val" id="kpiWinRate">0% (0W / 0L)</div></div>
+  </div>
+  <div class="card">
+    <div class="section-title">⚡ Posizioni Attive in Tempo Reale</div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Asset</th><th>Lato</th><th>Ingresso</th><th>Attuale</th><th>TP1 (50%)</th><th>Stop Loss</th><th>PnL %</th><th>Azioni</th></tr></thead>
+        <tbody id="tabellaAttive"><tr><td colspan="8" style="text-align:center; color:var(--muted);">Caricamento...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="layout-2col">
+    <div class="card">
+      <div class="section-title">📈 Curva Equity Cumulata (%)</div>
+      <canvas id="graficoEquity" height="180"></canvas>
+    </div>
+    <div class="card">
+      <div class="section-title">📜 Ultime Chiusure</div>
+      <div style="overflow-x:auto; max-height: 260px;">
+        <table>
+          <thead><tr><th>Ora</th><th>Asset</th><th>Lato</th><th>Esito</th><th>PnL %</th></tr></thead>
+          <tbody id="tabellaChiusure"><tr><td colspan="5" style="text-align:center; color:var(--muted);">Nessuna chiusura</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  let chartEquity = null;
+
+  async function inviaComando(symbol, azione) {
+    const pwd = document.getElementById("pwdComandi").value;
+    if (!pwd) { alert("Inserisci prima la password in alto a destra!"); return; }
+    if (!confirm(`Confermi ${azione} su ${symbol}?`)) return;
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({ tipo: "COMANDO_WEB", password: pwd, symbol: symbol, azione: azione })
+      });
+      const out = await res.json();
+      alert(out.msg || "Comando inviato!");
+    } catch (e) { alert("Errore invio comando"); }
+  }
+
+  async function aggiornaDashboard() {
+    try {
+      const res = await fetch(API_URL + "?azione=DASHBOARD");
+      const data = await res.json();
+      const st = data.stato || {};
+      const stats = st.statistiche || {};
+      const ops = st.operazioni || [];
+      const chiusure = data.chiusure || [];
+
+      document.getElementById("lastUpdate").innerText = "Aggiornato: " + (stats.aggiornato_il || "--:--");
+      document.getElementById("kpiSlot").innerText = `${ops.length} / 8`;
+
+      const pnlR = Number(stats.pnl_realizzato || 0);
+      const elR = document.getElementById("kpiRealizzato");
+      elR.innerText = (pnlR >= 0 ? "+" : "") + pnlR.toFixed(2) + "%";
+      elR.className = "kpi-val " + (pnlR >= 0 ? "pos" : "neg");
+
+      const pnlF = Number(stats.pnl_flottante || 0);
+      const elF = document.getElementById("kpiFlottante");
+      elF.innerText = (pnlF >= 0 ? "+" : "") + pnlF.toFixed(2) + "%";
+      elF.className = "kpi-val " + (pnlF >= 0 ? "pos" : "neg");
+
+      const w = Number(stats.vinte || 0), l = Number(stats.perse || 0);
+      const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : 0;
+      document.getElementById("kpiWinRate").innerText = `${wr}% (${w}W / ${l}L)`;
+
+      const tbodyAtt = document.getElementById("tabellaAttive");
+      if (ops.length === 0) {
+        tbodyAtt.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nessuna posizione attiva al momento</td></tr>';
+      } else {
+        tbodyAtt.innerHTML = ops.map(o => {
+          const clsLato = o.direzione === "LONG" ? "tag-long" : "tag-short";
+          const clsPnl = o.pnl_pct >= 0 ? "pos" : "neg";
+          return `<tr>
+            <td><b>${o.symbol}</b></td>
+            <td><span class="tag ${clsLato}">${o.direzione}</span></td>
+            <td>${Number(o.ingresso).toFixed(4)}</td>
+            <td>${Number(o.attuale).toFixed(4)}</td>
+            <td>${o.tp1 ? Number(o.tp1).toFixed(4) : "-"}</td>
+            <td>${Number(o.stop_loss).toFixed(4)}</td>
+            <td class="${clsPnl}"><b>${o.pnl_pct >= 0 ? "+" : ""}${o.pnl_pct.toFixed(2)}%</b></td>
+            <td>
+              <button class="btn-be" onclick="inviaComando('${o.symbol}','BREAKEVEN')">BE</button>
+              <button class="btn-close" onclick="inviaComando('${o.symbol}','CHIUDI')">CHIUDI</button>
+            </td>
+          </tr>`;
+        }).join("");
+      }
+
+      const tbodyCh = document.getElementById("tabellaChiusure");
+      if (chiusure.length > 0) {
+        tbodyCh.innerHTML = [...chiusure].reverse().slice(0, 15).map(c => {
+          const p = Number(c.pnl_pct || 0);
+          return `<tr><td>${c.ora}</td><td><b>${c.simbolo}</b></td><td>${c.direzione}</td><td>${c.esito}</td><td class="${p>=0?'pos':'neg'}">${p>=0?'+':''}${p.toFixed(2)}%</td></tr>`;
+        }).join("");
+      }
+
+      const labels = chiusure.map(c => c.ora);
+      const valori = chiusure.map(c => Number(c.equity || 0));
+      const ctx = document.getElementById("graficoEquity").getContext("2d");
+      if (chartEquity) {
+        chartEquity.data.labels = labels;
+        chartEquity.data.datasets[0].data = valori;
+        chartEquity.update();
+      } else {
+        chartEquity = new Chart(ctx, {
+          type: "line",
+          data: { labels: labels, datasets: [{ label: "Equity %", data: valori, borderColor: "#0ecb81", backgroundColor: "rgba(14, 203, 129, 0.1)", fill: true, tension: 0.3 }] },
+          options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#848e9c" } }, y: { ticks: { color: "#848e9c" } } } }
+        });
+      }
+    } catch (e) { console.error(e); }
+  }
+
+  aggiornaDashboard();
+  setInterval(aggiornaDashboard, 10000);
+</script>
+</body>
+</html>
