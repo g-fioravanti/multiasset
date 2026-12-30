@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Deribit Multi-Strategy Desk</title>
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbxxPoHzz_t_af8BcSiUrmpJsOqPQhgxrMK9jqgt_WUQiFBSzNhyGDKng7RP8GAQp2yc/exec";
+    const API_URL = "https://google.com";
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://jsdelivr.net"></script>
   <style>
-    :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; }
+    :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; --blue: #3b82f6; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
     .container { max-width: 1200px; margin: 0 auto; }
@@ -18,8 +18,13 @@
     .badge-live { background: rgba(14, 203, 129, 0.15); color: var(--green); border: 1px solid var(--green); padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; }
     .auth-box { display: flex; gap: 8px; align-items: center; }
     input { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 6px; font-size: 0.85rem; }
-    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .grid-strat { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .strat-card { background: linear-gradient(145deg, #131722, #171d2b); border: 1px solid #2b344a; border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .strat-name { font-size: 0.85rem; font-weight: 700; color: var(--blue); letter-spacing: 0.5px; margin-bottom: 4px; }
+    .strat-wr { font-size: 0.82rem; color: var(--muted); }
+    .strat-pnl { font-size: 1.35rem; font-weight: 700; }
     .kpi-label { color: var(--muted); font-size: 0.8rem; margin-bottom: 6px; text-transform: uppercase; }
     .kpi-val { font-size: 1.5rem; font-weight: 700; }
     .pos { color: var(--green); } .neg { color: var(--red); }
@@ -48,10 +53,11 @@
   </header>
   <div class="grid-kpi">
     <div class="card"><div class="kpi-label">Slot Attivi</div><div class="kpi-val" id="kpiSlot">0 / 8</div></div>
-    <div class="card"><div class="kpi-label">PnL Realizzato</div><div class="kpi-val" id="kpiRealizzato">0.00%</div></div>
+    <div class="card"><div class="kpi-label">PnL Realizzato Totale</div><div class="kpi-val" id="kpiRealizzato">0.00%</div></div>
     <div class="card"><div class="kpi-label">PnL Flottante</div><div class="kpi-val" id="kpiFlottante">0.00%</div></div>
-    <div class="card"><div class="kpi-label">Win Rate</div><div class="kpi-val" id="kpiWinRate">0% (0W / 0L)</div></div>
+    <div class="card"><div class="kpi-label">Win Rate Totale</div><div class="kpi-val" id="kpiWinRate">0% (0W / 0L)</div></div>
   </div>
+  <div class="grid-strat" id="boxStrategie"></div>
   <div class="card">
     <div class="section-title">⚡ Posizioni Attive in Tempo Reale</div>
     <div style="overflow-x:auto;">
@@ -106,7 +112,34 @@
       document.getElementById("lastUpdate").innerText = "Aggiornato: " + (stats.aggiornato_il || "--:--");
       document.getElementById("kpiSlot").innerText = `${ops.length} / 8`;
 
-      const pnlR = Number(stats.pnl_realizzato || 0);
+      // Calcolo globale e suddivisione automatica per singola strategia
+      let pnlR = 0, w = 0, l = 0;
+      const perStrat = {
+        PULLBACK: { pnl: 0, w: 0, l: 0 },
+        BREAKOUT: { pnl: 0, w: 0, l: 0 }
+      };
+
+      chiusure.forEach(c => {
+        const p = Number(c.pnl_pct || 0);
+        pnlR += p;
+        const sim = String(c.simbolo || "");
+        const match = sim.match(/^\[([^\]]+)\]/);
+        const nomeStrat = match ? match[1].toUpperCase() : "PULLBACK";
+        if (!perStrat[nomeStrat]) perStrat[nomeStrat] = { pnl: 0, w: 0, l: 0 };
+        perStrat[nomeStrat].pnl += p;
+
+        const esito = String(c.esito || "").toUpperCase();
+        if (!esito.includes("TP1")) {
+          if (esito.includes("VINTA") || p > 0) {
+            w++;
+            perStrat[nomeStrat].w++;
+          } else {
+            l++;
+            perStrat[nomeStrat].l++;
+          }
+        }
+      });
+
       const elR = document.getElementById("kpiRealizzato");
       elR.innerText = (pnlR >= 0 ? "+" : "") + pnlR.toFixed(2) + "%";
       elR.className = "kpi-val " + (pnlR >= 0 ? "pos" : "neg");
@@ -116,9 +149,23 @@
       elF.innerText = (pnlF >= 0 ? "+" : "") + pnlF.toFixed(2) + "%";
       elF.className = "kpi-val " + (pnlF >= 0 ? "pos" : "neg");
 
-      const w = Number(stats.vinte || 0), l = Number(stats.perse || 0);
       const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : 0;
       document.getElementById("kpiWinRate").innerText = `${wr}% (${w}W / ${l}L)`;
+
+      // Disegna le schede separate per ogni strategia
+      const boxStrat = document.getElementById("boxStrategie");
+      boxStrat.innerHTML = Object.keys(perStrat).map(nome => {
+        const s = perStrat[nome];
+        const sWr = (s.w + s.l) > 0 ? ((s.w / (s.w + s.l)) * 100).toFixed(0) : 0;
+        const cls = s.pnl >= 0 ? "pos" : "neg";
+        return `<div class="strat-card">
+          <div>
+            <div class="strat-name">🤖 STRATEGIA ${nome}</div>
+            <div class="strat-wr">Win Rate: <b>${sWr}%</b> (${s.w}W / ${s.l}L)</div>
+          </div>
+          <div class="strat-pnl ${cls}">${s.pnl >= 0 ? "+" : ""}${s.pnl.toFixed(2)}%</div>
+        </div>`;
+      }).join("");
 
       const tbodyAtt = document.getElementById("tabellaAttive");
       if (ops.length === 0) {
