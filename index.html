@@ -9,7 +9,7 @@
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <style>
-       :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; --blue: #3b82f6; }
+        :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; --blue: #3b82f6; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
     .container { max-width: 1200px; margin: 0 auto; }
@@ -18,7 +18,7 @@
     .badge-live { background: rgba(14, 203, 129, 0.15); color: var(--green); border: 1px solid var(--green); padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; }
     .controls-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .filter-group { display: flex; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-    .filter-btn { background: transparent; color: var(--muted); border: none; padding: 7px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; border-radius: 0; transition: 0.2s; }
+    .filter-btn { background: transparent; color: var(--muted); border: none; padding: 7px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; border-radius: 0; }
     .filter-btn.active { background: var(--blue); color: #fff; }
     .auth-box { display: flex; gap: 8px; align-items: center; }
     input { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 6px; font-size: 0.85rem; }
@@ -29,12 +29,12 @@
     .strat-name { font-size: 0.85rem; font-weight: 700; color: var(--blue); letter-spacing: 0.5px; margin-bottom: 4px; }
     .strat-wr { font-size: 0.82rem; color: var(--muted); }
     .strat-pnl { font-size: 1.35rem; font-weight: 700; }
-    .kpi-label { color: var(--muted); font-size: 0.75rem; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-label { color: var(--muted); font-size: 0.75rem; margin-bottom: 6px; text-transform: uppercase; }
     .kpi-val { font-size: 1.4rem; font-weight: 700; }
     .pos { color: var(--green); }
     .neg { color: var(--red); }
     .warn { color: var(--yellow); }
-    .section-title { font-size: 1rem; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .section-title { font-size: 1rem; font-weight: 600; margin-bottom: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th { text-align: left; color: var(--muted); font-weight: 600; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     td { padding: 10px 8px; border-bottom: 1px solid rgba(35, 42, 59, 0.5); }
@@ -53,7 +53,7 @@
   <header>
     <h1>📊 Deribit Multi-Strategy Desk <span class="badge-live">● LIVE</span></h1>
     <div class="controls-bar">
-      <div class="filter-group" id="filtroPeriodo">
+      <div class="filter-group">
         <button class="filter-btn active" onclick="impostaFiltro('ALL', this)">Tutto</button>
         <button class="filter-btn" onclick="impostaFiltro('TODAY', this)">Oggi</button>
         <button class="filter-btn" onclick="impostaFiltro('7D', this)">7 Giorni</button>
@@ -89,16 +89,13 @@
 
   <div class="layout-2col">
     <div class="card">
-      <div class="section-title">
-        <span>📈 Curva Equity Cumulata (%)</span>
-        <span style="font-size:0.75rem; color:var(--muted); font-weight:400;">Clicca sulla legenda per mostrare/nascondere</span>
-      </div>
+      <div class="section-title">📈 Curva Equity Cumulata (%)</div>
       <div style="position: relative; height: 250px; width: 100%;">
         <canvas id="graficoEquity"></canvas>
       </div>
     </div>
     <div class="card">
-      <div class="section-title">📜 Chiusure nel Periodo</div>
+      <div class="section-title">📜 Ultime Chiusure</div>
       <div style="overflow-x:auto; max-height: 280px;">
         <table>
           <thead><tr><th>Ora</th><th>Asset</th><th>Lato</th><th>Esito</th><th>PnL %</th></tr></thead>
@@ -122,16 +119,17 @@ function impostaFiltro(periodo, btn) {
 
 function parseDataOra(str) {
   if (!str) return null;
-  const s = String(str).trim();
-  const match = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(\d{1,2}):(\d{2})/);
-  if (!match) return null;
-  const giorno = parseInt(match[1], 10);
-  const mese = parseInt(match[2], 10) - 1;
+  const parti = String(str).trim().split(" ");
+  if (parti.length < 2) return null;
+  const d = parti.at(0).split("/");
+  const t = parti.at(1).split(":");
+  if (d.length < 2 || t.length < 2) return null;
   const oggi = new Date();
-  let anno = match[3] ? parseInt(match[3], 10) : oggi.getFullYear();
+  const mese = parseInt(d.at(1), 10) - 1;
+  let anno = d.length >= 3 ? parseInt(d.at(2), 10) : oggi.getFullYear();
   if (anno < 100) anno += 2000;
-  if (!match[3] && mese > oggi.getMonth() + 1) anno -= 1;
-  return new Date(anno, mese, giorno, parseInt(match[4], 10), parseInt(match[5], 10));
+  if (d.length < 3 && mese > oggi.getMonth() + 1) anno -= 1;
+  return new Date(anno, mese, parseInt(d.at(0), 10), parseInt(t.at(0), 10), parseInt(t.at(1), 10));
 }
 
 function filtraChiusure(chiusure) {
@@ -142,8 +140,8 @@ function filtraChiusure(chiusure) {
     const dt = parseDataOra(c.ora);
     if (!dt) return true;
     if (filtroAttivo === "TODAY") return dt >= inizioOggi;
-    if (filtroAttivo === "7D") return (adesso - dt) <= 7 * 24 * 60 * 60 * 1000;
-    if (filtroAttivo === "30D") return (adesso - dt) <= 30 * 24 * 60 * 60 * 1000;
+    if (filtroAttivo === "7D") return (adesso - dt) <= 7 * 86400000;
+    if (filtroAttivo === "30D") return (adesso - dt) <= 30 * 86400000;
     return true;
   });
 }
@@ -151,7 +149,7 @@ function filtraChiusure(chiusure) {
 async function inviaComando(symbol, azione) {
   const pwd = document.getElementById("pwdComandi").value;
   if (!pwd) { alert("Inserisci prima la password in alto a destra!"); return; }
-  if (!confirm(`Confermi ${azione} su ${symbol}?`)) return;
+  if (!confirm("Confermi " + azione + " su " + symbol + "?")) return;
   try {
     const res = await fetch(API_URL, {
       method: "POST",
@@ -169,17 +167,24 @@ function renderDashboard(data) {
   const chiusure = filtraChiusure(data.chiusure || []);
 
   document.getElementById("lastUpdate").innerText = "Aggiornato: " + (stats.aggiornato_il || "--:--");
-  document.getElementById("kpiSlot").innerText = `${ops.length} / 8`;
+  document.getElementById("kpiSlot").innerText = ops.length + " / 8";
 
   let pnlR = 0, w = 0, l = 0;
   let grossProfit = 0, grossLoss = 0;
   let piccoEquity = 0, maxDrawdown = 0;
   let eqPullback = 0, eqBreakout = 0;
 
-  const labels = chiusure.length > 0 ? new Array("Inizio") : new Array();
-  const serieTotale = chiusure.length > 0 ? new Array(0) : new Array();
-  const seriePullback = chiusure.length > 0 ? new Array(0) : new Array();
-  const serieBreakout = chiusure.length > 0 ? new Array(0) : new Array();
+  const labels = new Array();
+  const serieTotale = new Array();
+  const seriePullback = new Array();
+  const serieBreakout = new Array();
+
+  if (chiusure.length > 0) {
+    labels.push("Inizio");
+    serieTotale.push(0);
+    seriePullback.push(0);
+    serieBreakout.push(0);
+  }
 
   const perStrat = {
     PULLBACK: { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 },
@@ -221,7 +226,6 @@ function renderDashboard(data) {
       else { l++; perStrat[nomeStrat].l++; }
     }
   });
-
   const elR = document.getElementById("kpiRealizzato");
   elR.innerText = (pnlR >= 0 ? "+" : "") + pnlR.toFixed(2) + "%";
   elR.className = "kpi-val " + (pnlR >= 0 ? "pos" : "neg");
@@ -232,7 +236,7 @@ function renderDashboard(data) {
   elF.className = "kpi-val " + (pnlF >= 0 ? "pos" : "neg");
 
   const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : 0;
-  document.getElementById("kpiWinRate").innerText = `${wr}% (${w}W / ${l}L)`;
+  document.getElementById("kpiWinRate").innerText = wr + "% (" + w + "W / " + l + "L)";
 
   const pf = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : (grossProfit > 0 ? "∞" : "0.00");
   const elPf = document.getElementById("kpiProfitFactor");
@@ -243,51 +247,109 @@ function renderDashboard(data) {
   elDd.innerText = (maxDrawdown > 0 ? "-" : "") + maxDrawdown.toFixed(2) + "%";
 
   const boxStrat = document.getElementById("boxStrategie");
-  boxStrat.innerHTML = Object.keys(perStrat).map(nome => {
+  boxStrat.innerHTML = "";
+  Object.keys(perStrat).forEach(nome => {
     const s = perStrat[nome];
     const sWr = (s.w + s.l) > 0 ? ((s.w / (s.w + s.l)) * 100).toFixed(0) : 0;
     const sPf = s.gl > 0 ? (s.gp / s.gl).toFixed(2) : (s.gp > 0 ? "∞" : "0.00");
-    const cls = s.pnl >= 0 ? "pos" : "neg";
-    return `<div class="strat-card">
-      <div>
-        <div class="strat-name">🤖 STRATEGIA ${nome}</div>
-        <div class="strat-wr">Win Rate: <b>${sWr}%</b> (${s.w}W / ${s.l}L) · PF: <b>${sPf}</b></div>
-      </div>
-      <div class="strat-pnl ${cls}">${s.pnl >= 0 ? "+" : ""}${s.pnl.toFixed(2)}%</div>
-    </div>`;
-  }).join("");
+    const card = document.createElement("div");
+    card.className = "strat-card";
+    const leftDiv = document.createElement("div");
+    const nameDiv = document.createElement("div");
+    nameDiv.className = "strat-name";
+    nameDiv.textContent = "🤖 STRATEGIA " + nome;
+    const wrDiv = document.createElement("div");
+    wrDiv.className = "strat-wr";
+    wrDiv.textContent = "Win Rate: " + sWr + "% (" + s.w + "W / " + s.l + "L) · PF: " + sPf;
+    leftDiv.append(nameDiv, wrDiv);
+    const pnlDiv = document.createElement("div");
+    pnlDiv.className = "strat-pnl " + (s.pnl >= 0 ? "pos" : "neg");
+    pnlDiv.textContent = (s.pnl >= 0 ? "+" : "") + s.pnl.toFixed(2) + "%";
+    card.append(leftDiv, pnlDiv);
+    boxStrat.appendChild(card);
+  });
 
   const tbodyAtt = document.getElementById("tabellaAttive");
+  tbodyAtt.innerHTML = "";
   if (ops.length === 0) {
-    tbodyAtt.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nessuna posizione attiva al momento</td></tr>';
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 8;
+    td.style.cssText = "text-align:center; color:var(--muted);";
+    td.textContent = "Nessuna posizione attiva al momento";
+    tr.appendChild(td);
+    tbodyAtt.appendChild(tr);
   } else {
-    tbodyAtt.innerHTML = ops.map(o => {
-      const clsLato = o.direzione === "LONG" ? "tag-long" : "tag-short";
-      const clsPnl = o.pnl_pct >= 0 ? "pos" : "neg";
-      return `<tr>
-        <td><b>${o.symbol}</b></td>
-        <td><span class="tag ${clsLato}">${o.direzione}</span></td>
-        <td>${Number(o.ingresso).toFixed(4)}</td>
-        <td>${Number(o.attuale).toFixed(4)}</td>
-        <td>${o.tp1 ? Number(o.tp1).toFixed(4) : "-"}</td>
-        <td>${Number(o.stop_loss).toFixed(4)}</td>
-        <td class="${clsPnl}"><b>${o.pnl_pct >= 0 ? "+" : ""}${o.pnl_pct.toFixed(2)}%</b></td>
-        <td>
-          <button class="btn-be" onclick="inviaComando('${o.symbol}','BREAKEVEN')">BE</button>
-          <button class="btn-close" onclick="inviaComando('${o.symbol}','CHIUDI')">CHIUDI</button>
-        </td>
-      </tr>`;
-    }).join("");
+    ops.forEach(o => {
+      const tr = document.createElement("tr");
+      const tdSym = document.createElement("td");
+      tdSym.style.fontWeight = "bold";
+      tdSym.textContent = o.symbol;
+
+      const tdLato = document.createElement("td");
+      const spanTag = document.createElement("span");
+      spanTag.className = "tag " + (o.direzione === "LONG" ? "tag-long" : "tag-short");
+      spanTag.textContent = o.direzione;
+      tdLato.appendChild(spanTag);
+
+      const tdIng = document.createElement("td");
+      tdIng.textContent = Number(o.ingresso).toFixed(4);
+
+      const tdAtt = document.createElement("td");
+      tdAtt.textContent = Number(o.attuale).toFixed(4);
+
+      const tdTp = document.createElement("td");
+      tdTp.textContent = o.tp1 ? Number(o.tp1).toFixed(4) : "-";
+
+      const tdSl = document.createElement("td");
+      tdSl.textContent = Number(o.stop_loss).toFixed(4);
+
+      const tdPnl = document.createElement("td");
+      tdPnl.className = o.pnl_pct >= 0 ? "pos" : "neg";
+      tdPnl.style.fontWeight = "bold";
+      tdPnl.textContent = (o.pnl_pct >= 0 ? "+" : "") + Number(o.pnl_pct).toFixed(2) + "%";
+
+      const tdAz = document.createElement("td");
+      const btnBe = document.createElement("button");
+      btnBe.className = "btn-be";
+      btnBe.textContent = "BE";
+      btnBe.onclick = () => inviaComando(o.symbol, "BREAKEVEN");
+
+      const btnCl = document.createElement("button");
+      btnCl.className = "btn-close";
+      btnCl.textContent = "CHIUDI";
+      btnCl.onclick = () => inviaComando(o.symbol, "CHIUDI");
+
+      tdAz.append(btnBe, btnCl);
+      tr.append(tdSym, tdLato, tdIng, tdAtt, tdTp, tdSl, tdPnl, tdAz);
+      tbodyAtt.appendChild(tr);
+    });
   }
 
   const tbodyCh = document.getElementById("tabellaChiusure");
+  tbodyCh.innerHTML = "";
   if (chiusure.length === 0) {
-    tbodyCh.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted);">Nessuna chiusura nel periodo selezionato</td></tr>';
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 5;
+    td.style.cssText = "text-align:center; color:var(--muted);";
+    td.textContent = "Nessuna chiusura nel periodo selezionato";
+    tr.appendChild(td);
+    tbodyCh.appendChild(tr);
   } else {
-    tbodyCh.innerHTML = chiusure.slice().reverse().slice(0, 25).map(c => {
+    chiusure.slice().reverse().slice(0, 25).forEach(c => {
       const p = Number(c.pnl_pct || 0);
-      return `<tr><td>${c.ora}</td><td><b>${c.simbolo}</b></td><td>${c.direzione}</td><td>${c.esito}</td><td class="${p>=0?'pos':'neg'}">${p>=0?'+':''}${p.toFixed(2)}%</td></tr>`;
-    }).join("");
+      const tr = document.createElement("tr");
+      const tdOra = document.createElement("td"); tdOra.textContent = c.ora;
+      const tdSim = document.createElement("td"); tdSim.style.fontWeight = "bold"; tdSim.textContent = c.simbolo;
+      const tdDir = document.createElement("td"); tdDir.textContent = c.direzione;
+      const tdEsi = document.createElement("td"); tdEsi.textContent = c.esito;
+      const tdPnl = document.createElement("td");
+      tdPnl.className = p >= 0 ? "pos" : "neg";
+      tdPnl.textContent = (p >= 0 ? "+" : "") + p.toFixed(2) + "%";
+      tr.append(tdOra, tdSim, tdDir, tdEsi, tdPnl);
+      tbodyCh.appendChild(tr);
+    });
   }
 
   const ctx = document.getElementById("graficoEquity").getContext("2d");
