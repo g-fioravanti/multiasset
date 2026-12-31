@@ -8,7 +8,7 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbxxPoHzz_t_af8BcSiUrmpJsOqPQhgxrMK9jqgt_WUQiFBSzNhyGDKng7RP8GAQp2yc/exec";
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
- <style>
+  <style>
     :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; --blue: #3b82f6; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
@@ -176,10 +176,10 @@ function renderDashboard(data) {
   let piccoEquity = 0, maxDrawdown = 0;
   let eqPullback = 0, eqBreakout = 0;
 
-  const labels = [];
-  const serieTotale = [];
-  const seriePullback = [];
-  const serieBreakout = [];
+  const labels = new Array();
+  const serieTotale = new Array();
+  const seriePullback = new Array();
+  const serieBreakout = new Array();
 
   const perStrat = {
     PULLBACK: { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 },
@@ -198,8 +198,9 @@ function renderDashboard(data) {
     if (ddCorrente > maxDrawdown) maxDrawdown = ddCorrente;
 
     const sim = String(c.simbolo || "");
-    const match = sim.match(/^\[([^\]]+)\]/);
-    const nomeStrat = match ? match[1].toUpperCase() : "PULLBACK";
+    const idxStart = sim.indexOf("[");
+    const idxEnd = sim.indexOf("]");
+    const nomeStrat = (idxStart === 0 && idxEnd > 1) ? sim.slice(1, idxEnd).toUpperCase() : "PULLBACK";
     if (!perStrat[nomeStrat]) perStrat[nomeStrat] = { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 };
 
     perStrat[nomeStrat].pnl += p;
@@ -283,14 +284,14 @@ function renderDashboard(data) {
   if (chiusure.length === 0) {
     tbodyCh.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted);">Nessuna chiusura nel periodo selezionato</td></tr>';
   } else {
-    tbodyCh.innerHTML = [...chiusure].reverse().slice(0, 25).map(c => {
+    tbodyCh.innerHTML = chiusure.slice().reverse().slice(0, 25).map(c => {
       const p = Number(c.pnl_pct || 0);
       return `<tr><td>${c.ora}</td><td><b>${c.simbolo}</b></td><td>${c.direzione}</td><td>${c.esito}</td><td class="${p>=0?'pos':'neg'}">${p>=0?'+':''}${p.toFixed(2)}%</td></tr>`;
     }).join("");
   }
 
   const ctx = document.getElementById("graficoEquity").getContext("2d");
-  const datasets = [
+  const datasets = new Array(
     {
       label: "Totale %",
       data: serieTotale,
@@ -306,7 +307,7 @@ function renderDashboard(data) {
       borderColor: "#3b82f6",
       backgroundColor: "transparent",
       borderWidth: 2,
-      borderDash:,
+      borderDash: new Array(5, 5),
       fill: false,
       tension: 0.3
     },
@@ -316,11 +317,11 @@ function renderDashboard(data) {
       borderColor: "#f0b90b",
       backgroundColor: "transparent",
       borderWidth: 2,
-      borderDash:,
+      borderDash: new Array(5, 5),
       fill: false,
       tension: 0.3
     }
-  ];
+  );
 
   if (chartEquity) {
     chartEquity.data.labels = labels;
