@@ -391,11 +391,14 @@ function renderDashboard(data) {
     serieBreakout.unshift(0);
   }
 
-  if (chartEquity) {
+    if (chartEquity) {
     chartEquity.data.labels = labels;
-    chartEquity.data.datasets = datasets;
-    chartEquity.update();
+    chartEquity.data.datasets.at(0).data = serieTotale;
+    chartEquity.data.datasets.at(1).data = seriePullback;
+    chartEquity.data.datasets.at(2).data = serieBreakout;
+    chartEquity.update("none");
   } else {
+
     chartEquity = new Chart(ctx, {
       type: "line",
       data: { labels: labels, datasets: datasets },
