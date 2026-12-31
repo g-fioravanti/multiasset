@@ -176,10 +176,11 @@ function renderDashboard(data) {
   let piccoEquity = 0, maxDrawdown = 0;
   let eqPullback = 0, eqBreakout = 0;
 
-  const labels = new Array();
-  const serieTotale = new Array();
-  const seriePullback = new Array();
-  const serieBreakout = new Array();
+  const labels = chiusure.length > 0 ? new Array("Inizio") : new Array();
+  const serieTotale = chiusure.length > 0 ? new Array(0) : new Array();
+  const seriePullback = chiusure.length > 0 ? new Array(0) : new Array();
+  const serieBreakout = chiusure.length > 0 ? new Array(0) : new Array();
+
 
   const perStrat = {
     PULLBACK: { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 },
