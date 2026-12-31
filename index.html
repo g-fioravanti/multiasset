@@ -8,7 +8,7 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbxxPoHzz_t_af8BcSiUrmpJsOqPQhgxrMK9jqgt_WUQiFBSzNhyGDKng7RP8GAQp2yc/exec";
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <style>
+ <style>
     :root { --bg: #0b0e14; --card: #131722; --border: #232a3b; --text: #e2e8f0; --muted: #848e9c; --green: #0ecb81; --red: #f6465d; --yellow: #f0b90b; --blue: #3b82f6; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
@@ -16,19 +16,25 @@
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px; gap: 10px; }
     h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
     .badge-live { background: rgba(14, 203, 129, 0.15); color: var(--green); border: 1px solid var(--green); padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; }
+    .controls-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .filter-group { display: flex; background: var(--card); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .filter-btn { background: transparent; color: var(--muted); border: none; padding: 7px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; border-radius: 0; transition: 0.2s; }
+    .filter-btn.active { background: var(--blue); color: #fff; }
     .auth-box { display: flex; gap: 8px; align-items: center; }
     input { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 6px; font-size: 0.85rem; }
-    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 16px; }
     .grid-strat { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
     .strat-card { background: linear-gradient(145deg, #131722, #171d2b); border: 1px solid #2b344a; border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
     .strat-name { font-size: 0.85rem; font-weight: 700; color: var(--blue); letter-spacing: 0.5px; margin-bottom: 4px; }
     .strat-wr { font-size: 0.82rem; color: var(--muted); }
     .strat-pnl { font-size: 1.35rem; font-weight: 700; }
-    .kpi-label { color: var(--muted); font-size: 0.8rem; margin-bottom: 6px; text-transform: uppercase; }
-    .kpi-val { font-size: 1.5rem; font-weight: 700; }
-    .pos { color: var(--green); } .neg { color: var(--red); }
-    .section-title { font-size: 1rem; font-weight: 600; margin-bottom: 12px; }
+    .kpi-label { color: var(--muted); font-size: 0.75rem; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 1.4rem; font-weight: 700; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .warn { color: var(--yellow); }
+    .section-title { font-size: 1rem; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th { text-align: left; color: var(--muted); font-weight: 600; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     td { padding: 10px 8px; border-bottom: 1px solid rgba(35, 42, 59, 0.5); }
@@ -38,7 +44,7 @@
     button { border: none; padding: 6px 10px; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
     .btn-be { background: rgba(240, 185, 11, 0.15); color: var(--yellow); border: 1px solid var(--yellow); }
     .btn-close { background: rgba(246, 70, 93, 0.15); color: var(--red); border: 1px solid var(--red); margin-left: 4px; }
-    .layout-2col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 20px; }
+    .layout-2col { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 20px; }
     @media (max-width: 900px) { .layout-2col { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -46,18 +52,31 @@
 <div class="container">
   <header>
     <h1>📊 Deribit Multi-Strategy Desk <span class="badge-live">● LIVE</span></h1>
-    <div class="auth-box">
-      <input type="password" id="pwdComandi" placeholder="Password comandi">
-      <span id="lastUpdate" style="color: var(--muted); font-size: 0.8rem;">In attesa dati...</span>
+    <div class="controls-bar">
+      <div class="filter-group" id="filtroPeriodo">
+        <button class="filter-btn active" onclick="impostaFiltro('ALL', this)">Tutto</button>
+        <button class="filter-btn" onclick="impostaFiltro('TODAY', this)">Oggi</button>
+        <button class="filter-btn" onclick="impostaFiltro('7D', this)">7 Giorni</button>
+        <button class="filter-btn" onclick="impostaFiltro('30D', this)">30 Giorni</button>
+      </div>
+      <div class="auth-box">
+        <input type="password" id="pwdComandi" placeholder="Password comandi">
+        <span id="lastUpdate" style="color: var(--muted); font-size: 0.8rem;">In attesa dati...</span>
+      </div>
     </div>
   </header>
+
   <div class="grid-kpi">
     <div class="card"><div class="kpi-label">Slot Attivi</div><div class="kpi-val" id="kpiSlot">0 / 8</div></div>
-    <div class="card"><div class="kpi-label">PnL Realizzato Totale</div><div class="kpi-val" id="kpiRealizzato">0.00%</div></div>
+    <div class="card"><div class="kpi-label">PnL Realizzato</div><div class="kpi-val" id="kpiRealizzato">0.00%</div></div>
     <div class="card"><div class="kpi-label">PnL Flottante</div><div class="kpi-val" id="kpiFlottante">0.00%</div></div>
-    <div class="card"><div class="kpi-label">Win Rate Totale</div><div class="kpi-val" id="kpiWinRate">0% (0W / 0L)</div></div>
+    <div class="card"><div class="kpi-label">Win Rate</div><div class="kpi-val" id="kpiWinRate">0% (0W / 0L)</div></div>
+    <div class="card"><div class="kpi-label">Profit Factor</div><div class="kpi-val" id="kpiProfitFactor">0.00</div></div>
+    <div class="card"><div class="kpi-label">Max Drawdown</div><div class="kpi-val neg" id="kpiDrawdown">0.00%</div></div>
   </div>
+
   <div class="grid-strat" id="boxStrategie"></div>
+
   <div class="card">
     <div class="section-title">⚡ Posizioni Attive in Tempo Reale</div>
     <div style="overflow-x:auto;">
@@ -67,17 +86,20 @@
       </table>
     </div>
   </div>
+
   <div class="layout-2col">
-      <div class="card">
-      <div class="section-title">📈 Curva Equity Cumulata (%)</div>
-      <div style="position: relative; height: 220px; width: 100%;">
+    <div class="card">
+      <div class="section-title">
+        <span>📈 Curva Equity Cumulata (%)</span>
+        <span style="font-size:0.75rem; color:var(--muted); font-weight:400;">Clicca sulla legenda per mostrare/nascondere</span>
+      </div>
+      <div style="position: relative; height: 250px; width: 100%;">
         <canvas id="graficoEquity"></canvas>
       </div>
     </div>
-
     <div class="card">
-      <div class="section-title">📜 Ultime Chiusure</div>
-      <div style="overflow-x:auto; max-height: 260px;">
+      <div class="section-title">📜 Chiusure nel Periodo</div>
+      <div style="overflow-x:auto; max-height: 280px;">
         <table>
           <thead><tr><th>Ora</th><th>Asset</th><th>Lato</th><th>Esito</th><th>PnL %</th></tr></thead>
           <tbody id="tabellaChiusure"><tr><td colspan="5" style="text-align:center; color:var(--muted);">Nessuna chiusura</td></tr></tbody>
@@ -87,139 +109,256 @@
   </div>
 </div>
 <script>
-  let chartEquity = null;
+let chartEquity = null;
+let filtroAttivo = "ALL";
+let ultimiDati = null;
 
-  async function inviaComando(symbol, azione) {
-    const pwd = document.getElementById("pwdComandi").value;
-    if (!pwd) { alert("Inserisci prima la password in alto a destra!"); return; }
-    if (!confirm(`Confermi ${azione} su ${symbol}?`)) return;
-    try {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        body: JSON.stringify({ tipo: "COMANDO_WEB", password: pwd, symbol: symbol, azione: azione })
-      });
-      const out = await res.json();
-      alert(out.msg || "Comando inviato!");
-    } catch (e) { alert("Errore invio comando"); }
+function impostaFiltro(periodo, btn) {
+  filtroAttivo = periodo;
+  document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  if (ultimiDati) renderDashboard(ultimiDati);
+}
+
+function parseDataOra(str) {
+  if (!str) return null;
+  const s = String(str).trim();
+  const match = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const giorno = parseInt(match[1], 10);
+  const mese = parseInt(match[2], 10) - 1;
+  const oggi = new Date();
+  let anno = match[3] ? parseInt(match[3], 10) : oggi.getFullYear();
+  if (anno < 100) anno += 2000;
+  if (!match[3] && mese > oggi.getMonth() + 1) anno -= 1;
+  return new Date(anno, mese, giorno, parseInt(match[4], 10), parseInt(match[5], 10));
+}
+
+function filtraChiusure(chiusure) {
+  if (filtroAttivo === "ALL" || !chiusure.length) return chiusure;
+  const adesso = new Date();
+  const inizioOggi = new Date(adesso.getFullYear(), adesso.getMonth(), adesso.getDate());
+  return chiusure.filter(c => {
+    const dt = parseDataOra(c.ora);
+    if (!dt) return true;
+    if (filtroAttivo === "TODAY") return dt >= inizioOggi;
+    if (filtroAttivo === "7D") return (adesso - dt) <= 7 * 24 * 60 * 60 * 1000;
+    if (filtroAttivo === "30D") return (adesso - dt) <= 30 * 24 * 60 * 60 * 1000;
+    return true;
+  });
+}
+
+async function inviaComando(symbol, azione) {
+  const pwd = document.getElementById("pwdComandi").value;
+  if (!pwd) { alert("Inserisci prima la password in alto a destra!"); return; }
+  if (!confirm(`Confermi ${azione} su ${symbol}?`)) return;
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ tipo: "COMANDO_WEB", password: pwd, symbol: symbol, azione: azione })
+    });
+    const out = await res.json();
+    alert(out.msg || "Comando inviato!");
+  } catch (e) { alert("Errore invio comando"); }
+}
+
+function renderDashboard(data) {
+  const st = data.stato || {};
+  const stats = st.statistiche || {};
+  const ops = st.operazioni || [];
+  const chiusure = filtraChiusure(data.chiusure || []);
+
+  document.getElementById("lastUpdate").innerText = "Aggiornato: " + (stats.aggiornato_il || "--:--");
+  document.getElementById("kpiSlot").innerText = `${ops.length} / 8`;
+
+  let pnlR = 0, w = 0, l = 0;
+  let grossProfit = 0, grossLoss = 0;
+  let piccoEquity = 0, maxDrawdown = 0;
+  let eqPullback = 0, eqBreakout = 0;
+
+  const labels = [];
+  const serieTotale = [];
+  const seriePullback = [];
+  const serieBreakout = [];
+
+  const perStrat = {
+    PULLBACK: { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 },
+    BREAKOUT: { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 }
+  };
+
+  chiusure.forEach(c => {
+    const p = Number(c.pnl_pct || 0);
+    pnlR += p;
+
+    if (p > 0) grossProfit += p;
+    else if (p < 0) grossLoss += Math.abs(p);
+
+    if (pnlR > piccoEquity) piccoEquity = pnlR;
+    const ddCorrente = piccoEquity - pnlR;
+    if (ddCorrente > maxDrawdown) maxDrawdown = ddCorrente;
+
+    const sim = String(c.simbolo || "");
+    const match = sim.match(/^\[([^\]]+)\]/);
+    const nomeStrat = match ? match[1].toUpperCase() : "PULLBACK";
+    if (!perStrat[nomeStrat]) perStrat[nomeStrat] = { pnl: 0, w: 0, l: 0, gp: 0, gl: 0 };
+
+    perStrat[nomeStrat].pnl += p;
+    if (p > 0) perStrat[nomeStrat].gp += p;
+    else if (p < 0) perStrat[nomeStrat].gl += Math.abs(p);
+
+    if (nomeStrat === "PULLBACK") eqPullback += p;
+    if (nomeStrat === "BREAKOUT") eqBreakout += p;
+
+    labels.push(c.ora);
+    serieTotale.push(Number(pnlR.toFixed(2)));
+    seriePullback.push(Number(eqPullback.toFixed(2)));
+    serieBreakout.push(Number(eqBreakout.toFixed(2)));
+
+    const esito = String(c.esito || "").toUpperCase();
+    if (!esito.includes("TP1")) {
+      if (esito.includes("VINTA") || p > 0) { w++; perStrat[nomeStrat].w++; }
+      else { l++; perStrat[nomeStrat].l++; }
+    }
+  });
+
+  const elR = document.getElementById("kpiRealizzato");
+  elR.innerText = (pnlR >= 0 ? "+" : "") + pnlR.toFixed(2) + "%";
+  elR.className = "kpi-val " + (pnlR >= 0 ? "pos" : "neg");
+
+  const pnlF = Number(stats.pnl_flottante || 0);
+  const elF = document.getElementById("kpiFlottante");
+  elF.innerText = (pnlF >= 0 ? "+" : "") + pnlF.toFixed(2) + "%";
+  elF.className = "kpi-val " + (pnlF >= 0 ? "pos" : "neg");
+
+  const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : 0;
+  document.getElementById("kpiWinRate").innerText = `${wr}% (${w}W / ${l}L)`;
+
+  const pf = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : (grossProfit > 0 ? "∞" : "0.00");
+  const elPf = document.getElementById("kpiProfitFactor");
+  elPf.innerText = pf;
+  elPf.className = "kpi-val " + (pf === "∞" || Number(pf) >= 1.5 ? "pos" : (Number(pf) >= 1 ? "warn" : "neg"));
+
+  const elDd = document.getElementById("kpiDrawdown");
+  elDd.innerText = (maxDrawdown > 0 ? "-" : "") + maxDrawdown.toFixed(2) + "%";
+
+  const boxStrat = document.getElementById("boxStrategie");
+  boxStrat.innerHTML = Object.keys(perStrat).map(nome => {
+    const s = perStrat[nome];
+    const sWr = (s.w + s.l) > 0 ? ((s.w / (s.w + s.l)) * 100).toFixed(0) : 0;
+    const sPf = s.gl > 0 ? (s.gp / s.gl).toFixed(2) : (s.gp > 0 ? "∞" : "0.00");
+    const cls = s.pnl >= 0 ? "pos" : "neg";
+    return `<div class="strat-card">
+      <div>
+        <div class="strat-name">🤖 STRATEGIA ${nome}</div>
+        <div class="strat-wr">Win Rate: <b>${sWr}%</b> (${s.w}W / ${s.l}L) · PF: <b>${sPf}</b></div>
+      </div>
+      <div class="strat-pnl ${cls}">${s.pnl >= 0 ? "+" : ""}${s.pnl.toFixed(2)}%</div>
+    </div>`;
+  }).join("");
+
+  const tbodyAtt = document.getElementById("tabellaAttive");
+  if (ops.length === 0) {
+    tbodyAtt.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nessuna posizione attiva al momento</td></tr>';
+  } else {
+    tbodyAtt.innerHTML = ops.map(o => {
+      const clsLato = o.direzione === "LONG" ? "tag-long" : "tag-short";
+      const clsPnl = o.pnl_pct >= 0 ? "pos" : "neg";
+      return `<tr>
+        <td><b>${o.symbol}</b></td>
+        <td><span class="tag ${clsLato}">${o.direzione}</span></td>
+        <td>${Number(o.ingresso).toFixed(4)}</td>
+        <td>${Number(o.attuale).toFixed(4)}</td>
+        <td>${o.tp1 ? Number(o.tp1).toFixed(4) : "-"}</td>
+        <td>${Number(o.stop_loss).toFixed(4)}</td>
+        <td class="${clsPnl}"><b>${o.pnl_pct >= 0 ? "+" : ""}${o.pnl_pct.toFixed(2)}%</b></td>
+        <td>
+          <button class="btn-be" onclick="inviaComando('${o.symbol}','BREAKEVEN')">BE</button>
+          <button class="btn-close" onclick="inviaComando('${o.symbol}','CHIUDI')">CHIUDI</button>
+        </td>
+      </tr>`;
+    }).join("");
   }
 
-  async function aggiornaDashboard() {
-    try {
-      const res = await fetch(API_URL + "?azione=DASHBOARD");
-      const data = await res.json();
-      const st = data.stato || {};
-      const stats = st.statistiche || {};
-      const ops = st.operazioni || [];
-      const chiusure = data.chiusure || [];
+  const tbodyCh = document.getElementById("tabellaChiusure");
+  if (chiusure.length === 0) {
+    tbodyCh.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted);">Nessuna chiusura nel periodo selezionato</td></tr>';
+  } else {
+    tbodyCh.innerHTML = [...chiusure].reverse().slice(0, 25).map(c => {
+      const p = Number(c.pnl_pct || 0);
+      return `<tr><td>${c.ora}</td><td><b>${c.simbolo}</b></td><td>${c.direzione}</td><td>${c.esito}</td><td class="${p>=0?'pos':'neg'}">${p>=0?'+':''}${p.toFixed(2)}%</td></tr>`;
+    }).join("");
+  }
 
-      document.getElementById("lastUpdate").innerText = "Aggiornato: " + (stats.aggiornato_il || "--:--");
-      document.getElementById("kpiSlot").innerText = `${ops.length} / 8`;
+  const ctx = document.getElementById("graficoEquity").getContext("2d");
+  const datasets = [
+    {
+      label: "Totale %",
+      data: serieTotale,
+      borderColor: "#0ecb81",
+      backgroundColor: "rgba(14, 203, 129, 0.10)",
+      borderWidth: 2.5,
+      fill: true,
+      tension: 0.3
+    },
+    {
+      label: "Pullback %",
+      data: seriePullback,
+      borderColor: "#3b82f6",
+      backgroundColor: "transparent",
+      borderWidth: 2,
+      borderDash:,
+      fill: false,
+      tension: 0.3
+    },
+    {
+      label: "Breakout %",
+      data: serieBreakout,
+      borderColor: "#f0b90b",
+      backgroundColor: "transparent",
+      borderWidth: 2,
+      borderDash:,
+      fill: false,
+      tension: 0.3
+    }
+  ];
 
-      // Calcolo globale e suddivisione automatica per singola strategia
-      let pnlR = 0, w = 0, l = 0;
-      const perStrat = {
-        PULLBACK: { pnl: 0, w: 0, l: 0 },
-        BREAKOUT: { pnl: 0, w: 0, l: 0 }
-      };
-
-      chiusure.forEach(c => {
-        const p = Number(c.pnl_pct || 0);
-        pnlR += p;
-        const sim = String(c.simbolo || "");
-        const match = sim.match(/^\[([^\]]+)\]/);
-        const nomeStrat = match ? match[1].toUpperCase() : "PULLBACK";
-        if (!perStrat[nomeStrat]) perStrat[nomeStrat] = { pnl: 0, w: 0, l: 0 };
-        perStrat[nomeStrat].pnl += p;
-
-        const esito = String(c.esito || "").toUpperCase();
-        if (!esito.includes("TP1")) {
-          if (esito.includes("VINTA") || p > 0) {
-            w++;
-            perStrat[nomeStrat].w++;
-          } else {
-            l++;
-            perStrat[nomeStrat].l++;
+  if (chartEquity) {
+    chartEquity.data.labels = labels;
+    chartEquity.data.datasets = datasets;
+    chartEquity.update();
+  } else {
+    chartEquity = new Chart(ctx, {
+      type: "line",
+      data: { labels: labels, datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            display: true,
+            labels: { color: "#e2e8f0", usePointStyle: true, boxWidth: 8 }
           }
+        },
+        scales: {
+          x: { ticks: { color: "#848e9c" }, grid: { color: "rgba(35, 42, 59, 0.4)" } },
+          y: { ticks: { color: "#848e9c" }, grid: { color: "rgba(35, 42, 59, 0.4)" } }
         }
-      });
-
-      const elR = document.getElementById("kpiRealizzato");
-      elR.innerText = (pnlR >= 0 ? "+" : "") + pnlR.toFixed(2) + "%";
-      elR.className = "kpi-val " + (pnlR >= 0 ? "pos" : "neg");
-
-      const pnlF = Number(stats.pnl_flottante || 0);
-      const elF = document.getElementById("kpiFlottante");
-      elF.innerText = (pnlF >= 0 ? "+" : "") + pnlF.toFixed(2) + "%";
-      elF.className = "kpi-val " + (pnlF >= 0 ? "pos" : "neg");
-
-      const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : 0;
-      document.getElementById("kpiWinRate").innerText = `${wr}% (${w}W / ${l}L)`;
-
-      // Disegna le schede separate per ogni strategia
-      const boxStrat = document.getElementById("boxStrategie");
-      boxStrat.innerHTML = Object.keys(perStrat).map(nome => {
-        const s = perStrat[nome];
-        const sWr = (s.w + s.l) > 0 ? ((s.w / (s.w + s.l)) * 100).toFixed(0) : 0;
-        const cls = s.pnl >= 0 ? "pos" : "neg";
-        return `<div class="strat-card">
-          <div>
-            <div class="strat-name">🤖 STRATEGIA ${nome}</div>
-            <div class="strat-wr">Win Rate: <b>${sWr}%</b> (${s.w}W / ${s.l}L)</div>
-          </div>
-          <div class="strat-pnl ${cls}">${s.pnl >= 0 ? "+" : ""}${s.pnl.toFixed(2)}%</div>
-        </div>`;
-      }).join("");
-
-      const tbodyAtt = document.getElementById("tabellaAttive");
-      if (ops.length === 0) {
-        tbodyAtt.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nessuna posizione attiva al momento</td></tr>';
-      } else {
-        tbodyAtt.innerHTML = ops.map(o => {
-          const clsLato = o.direzione === "LONG" ? "tag-long" : "tag-short";
-          const clsPnl = o.pnl_pct >= 0 ? "pos" : "neg";
-          return `<tr>
-            <td><b>${o.symbol}</b></td>
-            <td><span class="tag ${clsLato}">${o.direzione}</span></td>
-            <td>${Number(o.ingresso).toFixed(4)}</td>
-            <td>${Number(o.attuale).toFixed(4)}</td>
-            <td>${o.tp1 ? Number(o.tp1).toFixed(4) : "-"}</td>
-            <td>${Number(o.stop_loss).toFixed(4)}</td>
-            <td class="${clsPnl}"><b>${o.pnl_pct >= 0 ? "+" : ""}${o.pnl_pct.toFixed(2)}%</b></td>
-            <td>
-              <button class="btn-be" onclick="inviaComando('${o.symbol}','BREAKEVEN')">BE</button>
-              <button class="btn-close" onclick="inviaComando('${o.symbol}','CHIUDI')">CHIUDI</button>
-            </td>
-          </tr>`;
-        }).join("");
       }
-
-      const tbodyCh = document.getElementById("tabellaChiusure");
-      if (chiusure.length > 0) {
-        tbodyCh.innerHTML = [...chiusure].reverse().slice(0, 15).map(c => {
-          const p = Number(c.pnl_pct || 0);
-          return `<tr><td>${c.ora}</td><td><b>${c.simbolo}</b></td><td>${c.direzione}</td><td>${c.esito}</td><td class="${p>=0?'pos':'neg'}">${p>=0?'+':''}${p.toFixed(2)}%</td></tr>`;
-        }).join("");
-      }
-
-      const labels = chiusure.map(c => c.ora);
-      const valori = chiusure.map(c => Number(c.equity || 0));
-      const ctx = document.getElementById("graficoEquity").getContext("2d");
-      if (chartEquity) {
-        chartEquity.data.labels = labels;
-        chartEquity.data.datasets[0].data = valori;
-        chartEquity.update();
-      } else {
-        chartEquity = new Chart(ctx, {
-          type: "line",
-          data: { labels: labels, datasets: [{ label: "Equity %", data: valori, borderColor: "#0ecb81", backgroundColor: "rgba(14, 203, 129, 0.1)", fill: true, tension: 0.3 }] },
-          options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#848e9c" } }, y: { ticks: { color: "#848e9c" } } } }
-        });
-      }
-    } catch (e) { console.error(e); }
+    });
   }
+}
 
-  aggiornaDashboard();
-  setInterval(aggiornaDashboard, 10000);
+async function aggiornaDashboard() {
+  try {
+    const res = await fetch(API_URL + "?azione=DASHBOARD");
+    ultimiDati = await res.json();
+    renderDashboard(ultimiDati);
+  } catch (e) { console.error(e); }
+}
+
+aggiornaDashboard();
+setInterval(aggiornaDashboard, 10000);
 </script>
 </body>
 </html>
