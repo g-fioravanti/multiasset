@@ -384,6 +384,12 @@ function renderDashboard(data) {
       tension: 0.3
     }
   );
+    if (labels.length > 0 && labels.at(0) !== "Inizio") {
+    labels.unshift("Inizio");
+    serieTotale.unshift(0);
+    seriePullback.unshift(0);
+    serieBreakout.unshift(0);
+  }
 
   if (chartEquity) {
     chartEquity.data.labels = labels;
