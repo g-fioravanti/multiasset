@@ -351,11 +351,23 @@ function renderDashboard(data) {
 }
 
 async function aggiornaDashboard() {
+  const statusEl = document.getElementById("lastUpdate");
   try {
+    if (!API_URL || API_URL.indexOf("https://google.com") === -1) {
+      statusEl.innerText = "Errore: API_URL non valido!";
+      return;
+    }
     const res = await fetch(API_URL + "?azione=DASHBOARD");
+    if (!res.ok) {
+      statusEl.innerText = "Errore HTTP: " + res.status;
+      return;
+    }
     ultimiDati = await res.json();
     renderDashboard(ultimiDati);
-  } catch (e) { console.error(e); }
+  } catch (e) {
+    console.error(e);
+    statusEl.innerText = "Errore JS: " + e.message;
+  }
 }
 
 aggiornaDashboard();
