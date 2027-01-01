@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 import ccxt.async_support as ccxt
 import pandas as pd
 import motore_condiviso as mc
@@ -15,6 +16,22 @@ ASSET_BREAKOUT = [
     'ENA/USDC:USDC', 'NEAR/USDC:USDC', 'ETH/USDC:USDC',
     'DOGE/USDC:USDC', 'BTC/USDC:USDC', 'SOL/USDC:USDC'
 ]
+
+_exchange_binance = None
+_ultima_ora_analizzata = None
+
+def ottieni_client_binance():
+    global _exchange_binance
+    if _exchange_binance is None:
+        _exchange_binance = ccxt.binance({
+            'enableRateLimit': True,
+            'timeout': 20000,
+            'options': {
+                'defaultType': 'future',
+                'fetchMarkets': ['linear']
+            }
+        })
+    return _exchange_binance
 
 def calcola_indicatori_1h(df):
     df['EMA50'] = df['close'].ewm(span=EMA_FILTRO, adjust=False).mean()
@@ -70,11 +87,18 @@ async def analizza_simbolo_1h(exchange_deribit, exchange_binance, symbol_deribit
         print(f"Errore Breakout {symbol_deribit}: {e}")
 
 async def esegui_ciclo(exchange_deribit):
-    exchange_binance = ccxt.binance({'enableRateLimit': True, 'timeout': 20000, 'options': {'defaultType': 'future', 'fetchMarkets': ['linear']}})
-    try:
-        for sym in ASSET_BREAKOUT:
-            if sym in exchange_deribit.markets:
-                await analizza_simbolo_1h(exchange_deribit, exchange_binance, sym)
-                await asyncio.sleep(0.2)
-    finally:
-        await exchange_binance.close()
+    global _ultima_ora_analizzata
+    now_utc = datetime.now(timezone.utc)
+    chiave_ora = (now_utc.year, now_utc.month, now_utc.day, now_utc.hour)
+
+    # Analizza solo una volta all'ora (dopo che la candela 1H precedente è chiusa)
+    if _ultima_ora_analizzata == chiave_ora:
+        return
+
+    exchange_binance = ottieni_client_binance()
+    for sym in ASSET_BREAKOUT:
+        if sym in exchange_deribit.markets:
+            await analizza_simbolo_1h(exchange_deribit, exchange_binance, sym)
+            await asyncio.sleep(0.5)
+
+    _ultima_ora_analizzata = chiave_ora
