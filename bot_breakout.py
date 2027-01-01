@@ -1,6 +1,5 @@
 import asyncio
 from datetime import datetime, timezone
-import ccxt.async_support as ccxt
 import pandas as pd
 import motore_condiviso as mc
 
@@ -17,21 +16,7 @@ ASSET_BREAKOUT = [
     'DOGE/USDC:USDC', 'BTC/USDC:USDC', 'SOL/USDC:USDC'
 ]
 
-_exchange_binance = None
 _ultima_ora_analizzata = None
-
-def ottieni_client_binance():
-    global _exchange_binance
-    if _exchange_binance is None:
-        _exchange_binance = ccxt.binance({
-            'enableRateLimit': True,
-            'timeout': 20000,
-            'options': {
-                'defaultType': 'future',
-                'fetchMarkets': ['linear']
-            }
-        })
-    return _exchange_binance
 
 def calcola_indicatori_1h(df):
     df['EMA50'] = df['close'].ewm(span=EMA_FILTRO, adjust=False).mean()
@@ -46,13 +31,11 @@ def calcola_indicatori_1h(df):
     df['ATR'] = tr.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
     return df
 
-async def analizza_simbolo_1h(exchange_deribit, exchange_binance, symbol_deribit):
+async def analizza_simbolo_1h(exchange_deribit, symbol_deribit):
     if not mc.mercato_sottostante_aperto(symbol_deribit):
         return
-    base = symbol_deribit.split('/')[0]
-    symbol_binance = f"{base}/USDT:USDT"
     try:
-        ohlcv = await exchange_binance.fetch_ohlcv(symbol_binance, timeframe='1h', limit=100)
+        ohlcv = await exchange_deribit.fetch_ohlcv(symbol_deribit, timeframe='1h', limit=100)
         if len(ohlcv) < 80:
             return
         df = calcola_indicatori_1h(pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume']))
@@ -95,10 +78,9 @@ async def esegui_ciclo(exchange_deribit):
     if _ultima_ora_analizzata == chiave_ora:
         return
 
-    exchange_binance = ottieni_client_binance()
     for sym in ASSET_BREAKOUT:
         if sym in exchange_deribit.markets:
-            await analizza_simbolo_1h(exchange_deribit, exchange_binance, sym)
+            await analizza_simbolo_1h(exchange_deribit, sym)
             await asyncio.sleep(0.5)
 
     _ultima_ora_analizzata = chiave_ora
